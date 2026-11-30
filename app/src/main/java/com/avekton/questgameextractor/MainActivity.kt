@@ -25,6 +25,9 @@ class MainActivity : Activity() {
  private lateinit var status:TextView; private lateinit var filesBox:LinearLayout; private lateinit var gamesBox:LinearLayout; private lateinit var gamesStatus:TextView
  private val files=mutableListOf<Pair<String,Uri>>()
  private var pendingExport:android.content.pm.ApplicationInfo?=null
+ private var exportSources:List<Pair<String,String>> = emptyList()
+ private var exportIndex=0
+ private var exportCount=0
  private var rootEnabled=false
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=bg;window.navigationBarColor=bg;home();checkForUpdates(false)}
  override fun onResume(){super.onResume();if(::gamesBox.isInitialized)refreshInstalledGames()}
@@ -89,35 +92,63 @@ class MainActivity : Activity() {
  private fun chooseFile(){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),103)}
  private fun chooseExportFolder(app:android.content.pm.ApplicationInfo){
   pendingExport=app
-  startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),104)
- }
- private fun exportInstalledApk(folder:Uri){
-  val app=pendingExport?:return
-  pendingExport=null
   val name=packageManager.getApplicationLabel(app).toString().replace(Regex("[^A-Za-z0-9._-]"),"_").ifBlank{"QuestGame"}
-  val sources=listOfNotNull(app.sourceDir)+ (app.splitSourceDirs?.toList()?:emptyList())
-  var exported=0
+  val paths=listOfNotNull(app.sourceDir)+ (app.splitSourceDirs?.toList()?:emptyList())
+  exportSources=paths.mapIndexed{index,path->
+   val suffix=if(index==0)"" else "_split_${File(path).nameWithoutExtension}"
+   path to "$name$suffix.apk"
+  }
+  exportIndex=0;exportCount=0
+  requestNextExportFile()
+ }
+ private fun requestNextExportFile(){
+  if(exportIndex>=exportSources.size){
+   val app=pendingExport
+   pendingExport=null
+   alert("APK EXPORT COMPLETE","Saved $exportCount APK file(s) for ${app?.let{packageManager.getApplicationLabel(it).toString()}?: "the selected app"}.
+
+Keep all split APK files together. The base APK alone may not install.")
+   return
+  }
+  val fileName=exportSources[exportIndex].second
+  val intent=Intent(Intent.ACTION_CREATE_DOCUMENT)
+   .addCategory(Intent.CATEGORY_OPENABLE)
+   .setType("application/vnd.android.package-archive")
+   .putExtra(Intent.EXTRA_TITLE,fileName)
+   .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  try{startActivityForResult(intent,104)}catch(e:Exception){alert("SAVE DIALOG UNAVAILABLE","Quest could not open Android's Save dialog.
+
+${e.localizedMessage?:e.javaClass.simpleName}")}
+ }
+ private fun exportInstalledApk(destination:Uri){
+  if(exportIndex !in exportSources.indices)return
+  val (path,fileName)=exportSources[exportIndex]
   try{
-   sources.forEachIndexed{index,path->
-    val suffix=if(index==0)"" else "_split_${File(path).nameWithoutExtension}"
-    val targetName="$name$suffix.apk"
-    val parent=DocumentsContract.buildDocumentUriUsingTree(folder,DocumentsContract.getTreeDocumentId(folder))
-    val destination=DocumentsContract.createDocument(contentResolver,parent,"application/vnd.android.package-archive",targetName)
-     ?:throw IllegalStateException("Android could not create $targetName in that folder.")
-    val output=contentResolver.openOutputStream(destination,"w")?:throw IllegalStateException("Could not write $targetName.")
-    output.use{out->
-     if(rootEnabled){
-      val process=ProcessBuilder("su","-c","cat \"$path\"").start()
-      process.inputStream.use{it.copyTo(out)}
-      val err=process.errorStream.bufferedReader().readText()
-      if(process.waitFor()!=0)throw IllegalStateException("Root read failed: $err")
-     }else FileInputStream(path).use{it.copyTo(out)}
+   val output=contentResolver.openOutputStream(destination,"w")
+    ?:throw IllegalStateException("Android did not provide a writable file for $fileName.")
+   output.use{out->
+    if(rootEnabled){
+     val escaped=path.replace("\\","\\\\").replace("\"","\\\"")
+     val process=ProcessBuilder("su","-c","cat \"$escaped\"").start()
+     process.inputStream.use{it.copyTo(out)}
+     val err=process.errorStream.bufferedReader().readText()
+     if(process.waitFor()!=0)throw IllegalStateException("Root could not read $path: $err")
+    }else{
+     FileInputStream(path).use{it.copyTo(out)}
     }
-    exported++
    }
-   alert("APK EXPORT COMPLETE","Exported $exported APK file(s) for $name.\n\n${app.packageName}\n\nIf the game uses split APKs, keep all exported files together; the base APK alone may not install.")
+   exportCount++;exportIndex++
+   if(exportIndex<exportSources.size){
+    Toast.makeText(this,"Saved $fileName. Choose a location for the next split APK.",Toast.LENGTH_LONG).show()
+    requestNextExportFile()
+   }else requestNextExportFile()
   }catch(e:Exception){
-   alert("APK EXPORT FAILED","Exported $exported of ${sources.size} file(s).\n\n${e.localizedMessage?:e.javaClass.simpleName}\n\nAndroid may restrict reading another app's installed APK files on this headset.")
+   alert("APK EXPORT FAILED","Saved $exportCount of ${exportSources.size} file(s).
+
+Could not save $fileName.
+${e.localizedMessage?:e.javaClass.simpleName}
+
+If Android reports permission denied, this headset does not allow reading this app's installed APK without root access.")
   }
  }
  @Deprecated("Deprecated")
