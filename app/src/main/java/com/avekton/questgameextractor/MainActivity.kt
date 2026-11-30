@@ -1,5 +1,6 @@
 package com.avekton.questgameextractor
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
