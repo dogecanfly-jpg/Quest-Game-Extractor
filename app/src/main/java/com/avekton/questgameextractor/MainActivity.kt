@@ -1,88 +1,107 @@
 package com.avekton.questgameextractor
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
+import android.provider.DocumentsContract
+import android.provider.Settings
 import android.graphics.Color
+import android.graphics.Typeface
 import android.view.Gravity
+import android.view.View
 import android.widget.*
-import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
+import java.io.BufferedReader
+import java.io.InputStreamReader
+
 class MainActivity : Activity() {
- private lateinit var list: LinearLayout
- private lateinit var status: TextView
- private val bg=Color.rgb(9,12,31); private val panel=Color.rgb(24,30,62); private val cyan=Color.rgb(77,225,255)
- override fun onCreate(savedInstanceState:Bundle?){
-  super.onCreate(savedInstanceState);window.statusBarColor=bg;window.navigationBarColor=bg
-  val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(24,18,24,12);setBackgroundColor(bg)}
-  root.addView(TextView(this).apply{text="✦ QUEST GAME EXTRACTOR";textSize=25f;setTextColor(cyan);gravity=Gravity.CENTER_VERTICAL},LinearLayout.LayoutParams(-1,56))
-  root.addView(TextView(this).apply{text="Installed app browser • APK export • File type inspector";textSize=14f;setTextColor(Color.LTGRAY)})
-  val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-  actions.addView(button("SCAN INSTALLED GAMES"){scanApps()},LinearLayout.LayoutParams(0,54,1f))
-  actions.addView(button("INSPECT FILE"){showInspector()},LinearLayout.LayoutParams(0,54,1f).apply{leftMargin=12})
-  root.addView(actions,LinearLayout.LayoutParams(-1,64))
-  status=TextView(this).apply{setTextColor(Color.WHITE);textSize=14f;text="Scanning…";setPadding(4,8,4,8)};root.addView(status)
-  val scroll=ScrollView(this);list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};scroll.addView(list);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-  root.addView(TextView(this).apply{text="LIMITS: Android only exposes files this app is allowed to access. Private game data, protected assets, account data and Android/data folders are not bypassed. APKs may not reinstall because of store licensing, signatures or split dependencies.";textSize=11f;setTextColor(Color.LTGRAY);setPadding(4,10,4,2)})
-  setContentView(root);scanApps()
+ private val bg=Color.rgb(9,12,28); private val card=Color.rgb(24,31,57); private val accent=Color.rgb(92,220,255); private val muted=Color.rgb(170,185,210)
+ private lateinit var status:TextView; private lateinit var filesBox:LinearLayout
+ private val files=mutableListOf<Pair<String,Uri>>()
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=bg;window.navigationBarColor=bg;home()}
+ private fun home(){
+  val root=LinearLayout(this).apply{orientation=1;setPadding(20,18,20,14);setBackgroundColor(bg)}
+  val scroll=ScrollView(this);val body=LinearLayout(this).apply{orientation=1}
+  body.addView(TextView(this).apply{text="QUEST  /  EXPLORER";textSize=26f;typeface=Typeface.DEFAULT_BOLD;setTextColor(accent)})
+  body.addView(label("Your game files, explained.",16f,Color.WHITE))
+  body.addView(label("Browse • inspect • open APK installers • understand offline mods",12f,muted))
+  body.addView(section("QUICK ACTIONS"))
+  body.addView(action("＋  CHOOSE GAME FOLDER","Scan a folder you select"){chooseFolder()})
+  body.addView(action("▣  OPEN APK FILE","Launch Android's installer for a selected APK"){chooseApk()})
+  body.addView(action("⌕  INSPECT A FILE","Identify its type, purpose and editability"){chooseFile()})
+  body.addView(section("OFFLINE MOD WORKSHOP"))
+  body.addView(label("Understand save/config files and game assets. Use game-supported mods and back up saves before editing.",13f,muted))
+  body.addView(action("✦  MODDING GUIDE","What can be changed safely"){modGuide()})
+  body.addView(section("FOLDER CONTENTS"))
+  status=label("Choose a folder to start scanning.",13f,accent);body.addView(status)
+  filesBox=LinearLayout(this).apply{orientation=1};body.addView(filesBox)
+  body.addView(label("Android only allows access to folders you grant. Private game sandboxes, encryption, DRM and anti-cheat are not bypassed.",11f,muted))
+  scroll.addView(body);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f));setContentView(root)
  }
- private fun button(label:String,action:()->Unit)=Button(this).apply{text=label;textSize=12f;setTextColor(Color.WHITE);setBackgroundColor(Color.rgb(38,75,118));setOnClickListener{action()}}
- private fun scanApps(){
-  list.removeAllViews()
+ private fun label(s:String,z:Float,c:Int)=TextView(this).apply{text=s;textSize=z;setTextColor(c);setPadding(2,6,2,6)}
+ private fun section(s:String)=TextView(this).apply{text=s;textSize=12f;typeface=Typeface.DEFAULT_BOLD;setTextColor(accent);setPadding(2,13,2,6)}
+ private fun action(t:String,s:String,f:()->Unit)=LinearLayout(this).apply{orientation=1;setPadding(14,10,14,10);setBackgroundColor(card);addView(label(t,15f,Color.WHITE));addView(label(s,11f,muted));setOnClickListener{f()};layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=7}}
+ private fun chooseFolder(){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),101)}
+ private fun chooseApk(){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),102)}
+ private fun chooseFile(){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),103)}
+ @Deprecated("Deprecated")
+ override fun onActivityResult(r:Int,c:Int,d:Intent?){super.onActivityResult(r,c,d);if(c!=RESULT_OK)return;val u=d?.data?:return
+  try{contentResolver.takePersistableUriPermission(u,d.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))}catch(_:Exception){}
+  when(r){101->scan(u);102->install(u);103->inspect(u)}
+ }
+ private fun install(u:Uri){
   try{
-   @Suppress("DEPRECATION") val apps=packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
-   val filtered=apps.filter{it.packageName!=packageName&&(it.flags and ApplicationInfo.FLAG_SYSTEM)==0}.sortedBy{packageManager.getApplicationLabel(it).toString().lowercase()}
-   filtered.forEach{info->
-    val name=packageManager.getApplicationLabel(info).toString()
-    val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(12,8,12,8);setBackgroundColor(panel)}
-    row.addView(TextView(this).apply{text=name+"\n"+info.packageName;textSize=14f;setTextColor(Color.WHITE)},LinearLayout.LayoutParams(0,60,1f))
-    row.addView(button("EXPORT APK"){exportApk(info)},LinearLayout.LayoutParams(130,48))
-    list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=8})
+   if(android.os.Build.VERSION.SDK_INT>=26&&!packageManager.canRequestPackageInstalls()){
+    AlertDialog.Builder(this).setTitle("Allow APK installation").setMessage("Android needs permission to install APKs you choose. Allow this app, then select the APK again.")
+     .setNegativeButton("CANCEL",null).setPositiveButton("OPEN SETTINGS"){_,_->startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))}.show();return
    }
-   status.text="Found "+filtered.size+" user-installed apps. Select EXPORT APK."
-  }catch(e:Exception){status.text="Scan failed: "+e.localizedMessage}
+   startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+  }catch(e:Exception){alert("Installer unavailable","Android could not open this APK. Some games require multiple split APKs. ${e.localizedMessage}")}
  }
- private fun exportApk(info:ApplicationInfo){
-  try{
-   val outDir=File(getExternalFilesDir(null),"Extracted/"+info.packageName).apply{mkdirs()}
-   val paths=buildList{add(info.sourceDir);info.splitSourceDirs?.forEach{add(it)}}
-   var copied=0
-   paths.forEachIndexed{index,path->val source=File(path);if(source.exists()&&source.isFile){val target=File(outDir,if(index==0)"base.apk" else "split_"+index+".apk");FileInputStream(source).use{input->FileOutputStream(target).use{output->input.copyTo(output)}};copied++}}
-   status.text=if(copied>0)"Exported "+copied+" APK file(s) to "+outDir.absolutePath else "Android did not expose readable APK files for "+info.packageName
-  }catch(e:Exception){status.text="Export blocked or failed: "+e.localizedMessage}
+ private fun scan(tree:Uri){
+  filesBox.removeAllViews();files.clear();status.text="Scanning selected folder…"
+  try{val id=DocumentsContract.getTreeDocumentId(tree);walk(tree,DocumentsContract.buildDocumentUriUsingTree(tree,id),0);status.text="Found ${files.size} files. Select one to inspect.";if(files.isEmpty())filesBox.addView(label("No readable files found.",13f,muted))}
+  catch(e:Exception){status.text="Folder scan failed: ${e.localizedMessage}"}
  }
- private fun showInspector(){
-  val types=listOf(".apk" to "Android app package containing code/resources. Archive inspection is possible; edits or re-signing can break signatures.",".obb" to "Legacy expansion data. Access depends on Android permissions; not decrypted here.",".so" to "Native compiled library; generally not human-editable.",".dll" to "Windows/.NET library, not normally a Quest runtime library.",".json / .xml" to "Structured text/configuration; viewable/editable if accessible, but edits may break the app.",".png / .jpg / .webp" to "Image or texture; previewable. Replacements may require the original asset pipeline.",".wav / .ogg / .mp3" to "Audio formats; game-specific encoding may apply.",".fbx / .obj / .glb" to "3D model interchange formats; use compatible 3D software.",".bundle / .assets / .ress" to "Unity asset containers; specialized tools and matching versions may be needed.",".pak" to "Common Unreal Engine content archive; may be encrypted or version-specific.",".dat / .bin" to "Generic binary data; purpose depends on the app.")
-  val scroll=ScrollView(this);scroll.addView(TextView(this).apply{text=types.joinToString("\n\n"){it.first+"\n"+it.second};textSize=14f;setTextColor(Color.WHITE);setPadding(24,24,24,24)})
-  android.app.AlertDialog.Builder(this).setTitle("FILE TYPE INSPECTOR").setView(scroll).setNeutralButton("CHOOSE A FILE"){_,_->
-   val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*"}
-   startActivityForResult(intent,501)
-  }.setPositiveButton("CLOSE",null).show()
- }
- @Deprecated("Deprecated in Android")
- override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
-  super.onActivityResult(requestCode,resultCode,data)
-  if(requestCode==501&&resultCode==Activity.RESULT_OK){
-   val uri=data?.data ?: return
-   val name=uri.lastPathSegment?.substringAfterLast('/') ?: "Selected file"
-   val ext=name.substringAfterLast('.', "").lowercase()
-   val bytes=try{contentResolver.openAssetFileDescriptor(uri,"r")?.use{it.length} ?: -1L}catch(_:Exception){-1L}
-   val explanation=when(ext){
-    "apk"->"Android application package. Contains compiled code and resources; not the original editable source."
-    "obb"->"Legacy Android expansion-data container; access and content depend on the game."
-    "so"->"Compiled native shared library; not normally editable as text."
-    "json","xml","txt","ini","cfg"->"Structured text or configuration. It may be editable if it is not encoded or protected."
-    "png","jpg","jpeg","webp"->"Image or texture file. This inspector identifies it but does not decode every image format."
-    "wav","ogg","mp3"->"Audio file; use a compatible media player to listen."
-    "fbx","obj","glb","gltf"->"3D model or scene interchange file; requires a compatible 3D viewer/editor."
-    "bundle","assets","ress"->"Often a Unity asset container; specialized version-aware tools are required."
-    "pak"->"Often an Unreal Engine content archive; it may be encrypted or version-specific."
-    "dat","bin"->"Generic binary data; extension alone cannot identify its purpose."
-    else->"Unknown or application-specific file type. Extension alone is not enough to identify its contents."
+ private fun walk(tree:Uri,folder:Uri,depth:Int){
+  if(depth>8||files.size>=600)return
+  val children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,DocumentsContract.getDocumentId(folder))
+  val cols=arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE)
+  contentResolver.query(children,cols,null,null,null)?.use{cur->
+   val idc=cur.getColumnIndex(cols[0]);val nc=cur.getColumnIndex(cols[1]);val mc=cur.getColumnIndex(cols[2])
+   while(cur.moveToNext()&&files.size<600){val id=cur.getString(idc);val name=cur.getString(nc)?:"Unnamed";val mime=cur.getString(mc)?:"";val doc=DocumentsContract.buildDocumentUriUsingTree(tree,id)
+    if(mime==DocumentsContract.Document.MIME_TYPE_DIR)walk(tree,doc,depth+1) else{files.add(name to doc);row(name,doc)}
    }
-   android.app.AlertDialog.Builder(this).setTitle(name).setMessage("Extension: ."+(ext.ifEmpty{"(none)"})+"\\nSize: "+(if(bytes>=0) "$bytes bytes" else "unknown")+"\\n\\n"+explanation).setPositiveButton("OK",null).show()
   }
  }
+ private fun row(name:String,u:Uri){val r=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;setPadding(8,4,4,4);setBackgroundColor(card);layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=4}}
+  r.addView(label(name,12f,Color.WHITE),LinearLayout.LayoutParams(0,-2,1f))
+  r.addView(Button(this).apply{text=if(name.endsWith(".apk",true))"INSTALL" else "EXPLAIN";textSize=10f;setOnClickListener{if(name.endsWith(".apk",true))install(u)else inspect(u,name)}});filesBox.addView(r)
+ }
+ private fun inspect(u:Uri,given:String?=null){
+  val name=given?:try{contentResolver.query(u,arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0)else null} }catch(_:Exception){null}?: "Selected file"
+  val ext=name.substringAfterLast('.', "").lowercase();val info=explain(ext)
+  val size=try{contentResolver.openAssetFileDescriptor(u,"r")?.use{it.length}?:-1L}catch(_:Exception){-1L}
+  val preview=if(ext in listOf("txt","json","xml","ini","cfg","yaml","yml","csv","log"))try{contentResolver.openInputStream(u)?.use{BufferedReader(InputStreamReader(it)).readText().take(1400)}}catch(_:Exception){null}else null
+  val msg="FILE: $name\nTYPE: ${ext.uppercase().ifBlank{"Unknown"}}\nSIZE: ${if(size>=0)size.toString()+" bytes" else "Unavailable"}\n\n${info.first}\n\nEDITABILITY: ${info.second}\n\nSAFETY: ${info.third}"+(preview?.let{"\n\nTEXT PREVIEW:\n$it"}?:"")
+  AlertDialog.Builder(this).setTitle("FILE INTELLIGENCE").setMessage(msg).setPositiveButton("DONE",null).setNeutralButton(if(ext=="apk")"INSTALL APK" else "OPEN FILE"){_,_->if(ext=="apk")install(u)else openFile(u,ext)}.show()
+ }
+ private fun explain(e:String):Triple<String,String,String> = when(e){
+  "apk"->Triple("Android app installer containing compiled code and resources. Opens Android's package installer; it is not copied into this app.","Not source code. Modifying/re-signing can break signatures and updates.","Only install trusted APKs. Some apps need split APKs.")
+  "obb"->Triple("Legacy expansion-data archive, often used for large game assets.","Not normally editable directly; games expect a specific layout.","May be encrypted or validated.")
+  "json","xml","ini","cfg","yaml","yml"->Triple("Structured text/configuration. May contain settings, item definitions, UI layout, localization or mod settings; exact purpose depends on its folder and game.","Text-editable if the game supports external config/mods. This version previews but does not change files.","Back up first. Invalid syntax can stop a game loading.")
+  "sav","save","dat"->Triple("Possible save/data file for progress, inventory or player state. Extension alone cannot confirm its purpose.","Only editable when the format is understood; may be compressed, encrypted or checksummed.","Back up before testing. Never alter online/shared accounts.")
+  "so"->Triple("Compiled native library used by Android/Quest apps.","Not text-editable; architecture-specific.","Changing it can crash the app or invalidate signatures.")
+  "bundle","assets","ress"->Triple("Often a Unity asset container with textures, audio, meshes or scenes.","Requires tools matched to the Unity version.","May be encrypted or version-specific; keep an untouched copy.")
+  "pak","ucas","utoc"->Triple("Often Unreal Engine packaged game content.","Requires tools matched to the game's engine/version.","May be encrypted or integrity-checked.")
+  "png","jpg","jpeg","webp"->Triple("Image/texture, perhaps UI, artwork or game material. Its exact role depends on location.","Can be replaced only if the game supports loose/replacement assets.","Preserve dimensions, format and transparency.")
+  "wav","ogg","mp3","wem"->Triple("Audio: music, dialogue, effects or UI sounds.","May be replaceable with compatible audio tools.","Game may require a particular codec/sample rate.")
+  "fbx","obj","glb","gltf"->Triple("3D model or scene file, such as a character, prop or environment.","Editable in compatible 3D software; rig/material compatibility matters.","Preserve scale, skeleton and material names.")
+  "ttf","otf"->Triple("Font file used for interface or in-game text.","Replaceable only if supported by the game.","Check font license and glyph coverage.")
+  "bin"->Triple("Generic binary data: save, cache, resource or other data. Extension cannot identify it.","Identify exact format before editing.","Do not overwrite unknown binary files.")
+  else->Triple("Unknown or game-specific file. File path, signature and engine context help identify its role. This is an offline rule-based analyzer, not a live AI service.","Unknown until format is identified. Text-like files may be readable; binary formats need specialized tools.","Do not change/delete without a backup.")
+ }
+ private fun openFile(u:Uri,e:String){try{val mime=when(e){"png"->"image/png";"jpg","jpeg"->"image/jpeg";"webp"->"image/webp";"txt","log"->"text/plain";"mp3"->"audio/mpeg";"ogg"->"audio/ogg";"wav"->"audio/wav";else->"*/*"};startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u,mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this,"No compatible viewer found.",Toast.LENGTH_SHORT).show()}}
+ private fun modGuide(){alert("OFFLINE MOD WORKSHOP","This version can identify likely save files, configs and assets; preview readable text; and open APKs with Android's installer.\n\nA game-specific save editor or in-game menu only works when the game exposes a documented save format, official mod support or a mod loader. This app does not inject into running games, change online currency, bypass DRM or evade anti-cheat.")}
+ private fun alert(t:String,m:String){AlertDialog.Builder(this).setTitle(t).setMessage(m).setPositiveButton("OK",null).show()}
 }
