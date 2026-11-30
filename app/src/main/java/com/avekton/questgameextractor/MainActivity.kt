@@ -1,6 +1,8 @@
 package com.avekton.questgameextractor
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
+import android.app.AlertDialog
 import android.os.Bundle
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -56,6 +58,33 @@ class MainActivity : Activity() {
  private fun showInspector(){
   val types=listOf(".apk" to "Android app package containing code/resources. Archive inspection is possible; edits or re-signing can break signatures.",".obb" to "Legacy expansion data. Access depends on Android permissions; not decrypted here.",".so" to "Native compiled library; generally not human-editable.",".dll" to "Windows/.NET library, not normally a Quest runtime library.",".json / .xml" to "Structured text/configuration; viewable/editable if accessible, but edits may break the app.",".png / .jpg / .webp" to "Image or texture; previewable. Replacements may require the original asset pipeline.",".wav / .ogg / .mp3" to "Audio formats; game-specific encoding may apply.",".fbx / .obj / .glb" to "3D model interchange formats; use compatible 3D software.",".bundle / .assets / .ress" to "Unity asset containers; specialized tools and matching versions may be needed.",".pak" to "Common Unreal Engine content archive; may be encrypted or version-specific.",".dat / .bin" to "Generic binary data; purpose depends on the app.")
   val scroll=ScrollView(this);scroll.addView(TextView(this).apply{text=types.joinToString("\n\n"){it.first+"\n"+it.second};textSize=14f;setTextColor(Color.WHITE);setPadding(24,24,24,24)})
-  AlertDialog.Builder(this).setTitle("FILE TYPE INSPECTOR").setView(scroll).setPositiveButton("CLOSE",null).show()
+  AlertDialog.Builder(this).setTitle("FILE TYPE INSPECTOR").setView(scroll).setNeutralButton("CHOOSE A FILE"){_,_->
+   val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*"}
+   startActivityForResult(intent,501)
+  }.setPositiveButton("CLOSE",null).show()
+ }
+ @Deprecated("Deprecated in Android")
+ override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+  super.onActivityResult(requestCode,resultCode,data)
+  if(requestCode==501&&resultCode==Activity.RESULT_OK){
+   val uri=data?.data ?: return
+   val name=uri.lastPathSegment?.substringAfterLast('/') ?: "Selected file"
+   val ext=name.substringAfterLast('.', "").lowercase()
+   val bytes=try{contentResolver.openAssetFileDescriptor(uri,"r")?.use{it.length} ?: -1L}catch(_:Exception){-1L}
+   val explanation=when(ext){
+    "apk"->"Android application package. Contains compiled code and resources; not the original editable source."
+    "obb"->"Legacy Android expansion-data container; access and content depend on the game."
+    "so"->"Compiled native shared library; not normally editable as text."
+    "json","xml","txt","ini","cfg"->"Structured text or configuration. It may be editable if it is not encoded or protected."
+    "png","jpg","jpeg","webp"->"Image or texture file. This inspector identifies it but does not decode every image format."
+    "wav","ogg","mp3"->"Audio file; use a compatible media player to listen."
+    "fbx","obj","glb","gltf"->"3D model or scene interchange file; requires a compatible 3D viewer/editor."
+    "bundle","assets","ress"->"Often a Unity asset container; specialized version-aware tools are required."
+    "pak"->"Often an Unreal Engine content archive; it may be encrypted or version-specific."
+    "dat","bin"->"Generic binary data; extension alone cannot identify its purpose."
+    else->"Unknown or application-specific file type. Extension alone is not enough to identify its contents."
+   }
+   AlertDialog.Builder(this).setTitle(name).setMessage("Extension: ."+(ext.ifEmpty{"(none)"})+"\\nSize: "+(if(bytes>=0) "$bytes bytes" else "unknown")+"\\n\\n"+explanation).setPositiveButton("OK",null).show()
+  }
  }
 }
