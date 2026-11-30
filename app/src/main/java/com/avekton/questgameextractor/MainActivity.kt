@@ -16,14 +16,22 @@ import java.io.InputStreamReader
 
 class MainActivity : Activity() {
  private val bg=Color.rgb(9,12,28); private val card=Color.rgb(24,31,57); private val accent=Color.rgb(92,220,255); private val muted=Color.rgb(170,185,210)
- private lateinit var status:TextView; private lateinit var filesBox:LinearLayout
+ private lateinit var status:TextView; private lateinit var filesBox:LinearLayout; private lateinit var gamesBox:LinearLayout; private lateinit var gamesStatus:TextView
  private val files=mutableListOf<Pair<String,Uri>>()
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=bg;window.navigationBarColor=bg;home()}
+ override fun onResume(){super.onResume();if(::gamesBox.isInitialized)refreshInstalledGames()}
  private fun home(){
   val root=LinearLayout(this).apply{orientation=1;setPadding(20,18,20,14);setBackgroundColor(bg)}
   val scroll=ScrollView(this);val body=LinearLayout(this).apply{orientation=1}
-  body.addView(TextView(this).apply{text="QUEST  /  EXPLORER";textSize=26f;typeface=Typeface.DEFAULT_BOLD;setTextColor(accent)})
-  body.addView(label("Your game files, explained.",16f,Color.WHITE))
+  val brand=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;setPadding(0,0,0,8)}
+  brand.addView(ImageView(this).apply{setImageResource(com.avekton.questgameextractor.R.drawable.qge_logo);scaleType=ImageView.ScaleType.FIT_CENTER},LinearLayout.LayoutParams(58,58))
+  brand.addView(LinearLayout(this).apply{orientation=1;addView(TextView(this@MainActivity).apply{text="QUEST GAME EXTRACTOR";textSize=20f;typeface=Typeface.DEFAULT_BOLD;setTextColor(accent)});addView(TextView(this@MainActivity).apply{text="GAME LIBRARY  •  FILE INTELLIGENCE";textSize=10f;setTextColor(muted)})})
+  body.addView(brand)
+  body.addView(label("Your installed games, automatically detected.",16f,Color.WHITE))
+  body.addView(section("INSTALLED GAMES"))
+  gamesStatus=label("Detecting installed games…",13f,accent);body.addView(gamesStatus)
+  gamesBox=LinearLayout(this).apply{orientation=1};body.addView(gamesBox)
+  body.addView(action("↻  REFRESH GAME LIBRARY","Scan installed apps again"){refreshInstalledGames()})
   body.addView(label("Browse • inspect • open APK installers • understand offline mods",12f,muted))
   body.addView(section("QUICK ACTIONS"))
   body.addView(action("＋  CHOOSE GAME FOLDER","Scan a folder you select"){chooseFolder()})
@@ -38,7 +46,28 @@ class MainActivity : Activity() {
   body.addView(label("Android only allows access to folders you grant. Private game sandboxes, encryption, DRM and anti-cheat are not bypassed.",11f,muted))
   scroll.addView(body);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f));setContentView(root)
  }
- private fun label(s:String,z:Float,c:Int)=TextView(this).apply{text=s;textSize=z;setTextColor(c);setPadding(2,6,2,6)}
+
+ private fun refreshInstalledGames(){
+  gamesBox.removeAllViews()
+  try{
+   val all=packageManager.getInstalledApplications(0).filter{it.packageName!=packageName}
+   val categorized=all.filter{android.os.Build.VERSION.SDK_INT>=26 && it.category==android.content.pm.ApplicationInfo.CATEGORY_GAME}
+   val launchable=all.filter{packageManager.getLaunchIntentForPackage(it.packageName)!=null && (it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM)==0}
+   val games=(if(categorized.isNotEmpty())categorized else launchable).sortedBy{packageManager.getApplicationLabel(it).toString().lowercase()}
+   gamesStatus.text=if(categorized.isNotEmpty())"${games.size} installed games detected." else "${games.size} launchable installed apps found (game category not provided by some Quest apps)."
+   if(games.isEmpty()){gamesBox.addView(label("No installed games were visible to Android. Install a game, then refresh.",13f,muted));return}
+   games.forEach{app->
+    val name=packageManager.getApplicationLabel(app).toString()
+    val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;setPadding(9,8,7,8);setBackgroundColor(card);layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=6}}
+    row.addView(ImageView(this).apply{try{setImageDrawable(packageManager.getApplicationIcon(app))}catch(_:Exception){};scaleType=ImageView.ScaleType.FIT_CENTER},LinearLayout.LayoutParams(46,46))
+    row.addView(LinearLayout(this).apply{orientation=1;setPadding(10,0,4,0);addView(TextView(this@MainActivity).apply{text=name;textSize=14f;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE)});addView(TextView(this@MainActivity).apply{text=app.packageName;textSize=9f;setTextColor(muted)})},LinearLayout.LayoutParams(0,-2,1f))
+    row.addView(Button(this).apply{text="OPEN";textSize=10f;setOnClickListener{val launch=packageManager.getLaunchIntentForPackage(app.packageName);if(launch!=null)startActivity(launch)else Toast.makeText(this@MainActivity,"No launch activity found.",Toast.LENGTH_SHORT).show()}})
+    row.setOnClickListener{alert(name,"Installed package: ${app.packageName}\n\nUse OPEN to launch this game. Android only exposes files and save data that the game or system makes accessible.")}
+    gamesBox.addView(row)
+   }
+  }catch(e:Exception){gamesStatus.text="Could not read installed apps: ${e.localizedMessage}"}
+ }
+\n private fun label(s:String,z:Float,c:Int)=TextView(this).apply{text=s;textSize=z;setTextColor(c);setPadding(2,6,2,6)}
  private fun section(s:String)=TextView(this).apply{text=s;textSize=12f;typeface=Typeface.DEFAULT_BOLD;setTextColor(accent);setPadding(2,13,2,6)}
  private fun action(t:String,s:String,f:()->Unit)=LinearLayout(this).apply{orientation=1;setPadding(14,10,14,10);setBackgroundColor(card);addView(label(t,15f,Color.WHITE));addView(label(s,11f,muted));setOnClickListener{f()};layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=7}}
  private fun chooseFolder(){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),101)}
