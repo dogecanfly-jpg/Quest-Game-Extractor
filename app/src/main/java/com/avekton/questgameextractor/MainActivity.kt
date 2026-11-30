@@ -26,7 +26,7 @@ class MainActivity : Activity() {
  private val files=mutableListOf<Pair<String,Uri>>()
  private var pendingExport:android.content.pm.ApplicationInfo?=null
  private var rootEnabled=false
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=bg;window.navigationBarColor=bg;home()}
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=bg;window.navigationBarColor=bg;home();checkForUpdates(false)}
  override fun onResume(){super.onResume();if(::gamesBox.isInitialized)refreshInstalledGames()}
  private fun home(){
   val root=LinearLayout(this).apply{orientation=1;setPadding(20,18,20,14);setBackgroundColor(bg)}
