@@ -15,6 +15,10 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.File
 import java.io.FileInputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONObject
+import androidx.core.content.FileProvider
 
 class MainActivity : Activity() {
  private val bg=Color.rgb(9,12,28); private val card=Color.rgb(24,31,57); private val accent=Color.rgb(92,220,255); private val muted=Color.rgb(170,185,210)
@@ -38,6 +42,7 @@ class MainActivity : Activity() {
   body.addView(action("↻  REFRESH GAME LIBRARY","Scan installed apps again"){refreshInstalledGames()})
   body.addView(section("ROOT ACCESS"))
   body.addView(action("⚿  ENABLE ROOT ACCESS","Request superuser permission on rooted headsets"){requestRootAccess()})
+  body.addView(action("⬆  CHECK FOR APP UPDATES","Check for and install the latest app version"){checkForUpdates(true)})
   body.addView(label("Browse • export installed game APKs • inspect game files",12f,muted))
   body.addView(section("QUICK ACTIONS"))
   body.addView(action("＋  CHOOSE GAME FOLDER","Scan a folder you select"){chooseFolder()})
@@ -99,9 +104,14 @@ class MainActivity : Activity() {
     val parent=DocumentsContract.buildDocumentUriUsingTree(folder,DocumentsContract.getTreeDocumentId(folder))
     val destination=DocumentsContract.createDocument(contentResolver,parent,"application/vnd.android.package-archive",targetName)
      ?:throw IllegalStateException("Android could not create $targetName in that folder.")
-    FileInputStream(path).use{input->
-     val output=contentResolver.openOutputStream(destination,"w")?:throw IllegalStateException("Could not write $targetName.")
-     output.use{input.copyTo(it)}
+    val output=contentResolver.openOutputStream(destination,"w")?:throw IllegalStateException("Could not write $targetName.")
+    output.use{out->
+     if(rootEnabled){
+      val process=ProcessBuilder("su","-c","cat \"$path\"").start()
+      process.inputStream.use{it.copyTo(out)}
+      val err=process.errorStream.bufferedReader().readText()
+      if(process.waitFor()!=0)throw IllegalStateException("Root read failed: $err")
+     }else FileInputStream(path).use{it.copyTo(out)}
     }
     exported++
    }
@@ -128,6 +138,27 @@ class MainActivity : Activity() {
     }
    }catch(e:Exception){runOnUiThread{alert("ROOT NOT AVAILABLE",e.localizedMessage?: "The su command is unavailable.")}}
   }.start()
+ }
+ private fun requestRootAccess(){
+  Thread{try{val p=ProcessBuilder("su","-c","id").start();val out=p.inputStream.bufferedReader().readText();val err=p.errorStream.bufferedReader().readText();val code=p.waitFor();runOnUiThread{
+   if(code==0&&out.contains("uid=0")){rootEnabled=true;alert("ROOT ACCESS GRANTED","Superuser access is enabled. APK export will use root when needed.")}else{rootEnabled=false;alert("ROOT NOT AVAILABLE","This Quest did not grant root. Root requires a rooted headset and a superuser manager.\n\n"+err)}
+  }}catch(e:Exception){runOnUiThread{alert("ROOT NOT AVAILABLE",e.localizedMessage?:"su is unavailable.")}}}.start()
+ }
+ private fun checkForUpdates(showCurrent:Boolean){
+  Thread{try{
+   val conn=URL("https://api.github.com/repos/dogecanfly-jpg/Quest-Game-Extractor/releases/latest").openConnection() as HttpURLConnection;conn.connectTimeout=10000;conn.readTimeout=15000;conn.setRequestProperty("Accept","application/vnd.github+json")
+   val release=JSONObject(conn.inputStream.bufferedReader().use{it.readText()});conn.disconnect()
+   val latest=release.optString("tag_name").removePrefix("v").toLongOrNull()?:0L
+   val current=if(android.os.Build.VERSION.SDK_INT>=28)packageManager.getPackageInfo(packageName,0).longVersionCode else @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName,0).versionCode.toLong()
+   val assets=release.getJSONArray("assets");var apkUrl:String?=null;for(i in 0 until assets.length()){val a=assets.getJSONObject(i);if(a.optString("name").endsWith(".apk",true)){apkUrl=a.optString("browser_download_url");break}}
+   runOnUiThread{if(latest>current&&apkUrl!=null){val link=apkUrl!!;AlertDialog.Builder(this).setTitle("Update available").setMessage("A new version is available. Download and install it now?").setNegativeButton("LATER",null).setPositiveButton("UPDATE"){_,_->downloadUpdate(link)}.show()}else if(showCurrent)Toast.makeText(this,"You are running the latest version.",Toast.LENGTH_LONG).show()}
+  }catch(e:Exception){if(showCurrent)runOnUiThread{Toast.makeText(this,"Update check failed: "+e.localizedMessage,Toast.LENGTH_LONG).show()}}}.start()
+ }
+ private fun downloadUpdate(link:String){
+  Toast.makeText(this,"Downloading update…",Toast.LENGTH_LONG).show();Thread{try{
+   val conn=URL(link).openConnection() as HttpURLConnection;conn.connectTimeout=15000;conn.readTimeout=60000;val apk=File(cacheDir,"qge-update.apk");conn.inputStream.use{input->apk.outputStream().use{input.copyTo(it)}};conn.disconnect()
+   runOnUiThread{try{if(android.os.Build.VERSION.SDK_INT>=26&&!packageManager.canRequestPackageInstalls()){AlertDialog.Builder(this).setTitle("Allow updates").setMessage("Allow this app to install updates, then retry.").setPositiveButton("SETTINGS"){_,_->startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))}.setNegativeButton("CANCEL",null).show();return@runOnUiThread};val uri=FileProvider.getUriForFile(this,packageName+".provider",apk);startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(e:Exception){alert("UPDATE INSTALL FAILED",e.localizedMessage?:"Could not open Android installer.")}}
+  }catch(e:Exception){runOnUiThread{alert("UPDATE DOWNLOAD FAILED",e.localizedMessage?:"Download failed.")}}}.start()
  }
  private fun install(u:Uri){
   try{
