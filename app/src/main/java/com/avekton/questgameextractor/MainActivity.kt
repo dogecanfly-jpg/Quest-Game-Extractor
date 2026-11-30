@@ -67,7 +67,8 @@ class MainActivity : Activity() {
    }
   }catch(e:Exception){gamesStatus.text="Could not read installed apps: ${e.localizedMessage}"}
  }
-\n private fun label(s:String,z:Float,c:Int)=TextView(this).apply{text=s;textSize=z;setTextColor(c);setPadding(2,6,2,6)}
+
+ private fun label(s:String,z:Float,c:Int)=TextView(this).apply{text=s;textSize=z;setTextColor(c);setPadding(2,6,2,6)}
  private fun section(s:String)=TextView(this).apply{text=s;textSize=12f;typeface=Typeface.DEFAULT_BOLD;setTextColor(accent);setPadding(2,13,2,6)}
  private fun action(t:String,s:String,f:()->Unit)=LinearLayout(this).apply{orientation=1;setPadding(14,10,14,10);setBackgroundColor(card);addView(label(t,15f,Color.WHITE));addView(label(s,11f,muted));setOnClickListener{f()};layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=7}}
  private fun chooseFolder(){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),101)}
