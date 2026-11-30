@@ -50,11 +50,13 @@ class MainActivity : Activity() {
  private fun refreshInstalledGames(){
   gamesBox.removeAllViews()
   try{
-   val all=packageManager.getInstalledApplications(0).filter{it.packageName!=packageName}
+   val all=packageManager.getInstalledApplications(android.content.pm.PackageManager.MATCH_ALL).filter{it.packageName!=packageName}
    val categorized=all.filter{android.os.Build.VERSION.SDK_INT>=26 && it.category==android.content.pm.ApplicationInfo.CATEGORY_GAME}
-   val launchable=all.filter{packageManager.getLaunchIntentForPackage(it.packageName)!=null && (it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM)==0}
-   val games=(if(categorized.isNotEmpty())categorized else launchable).sortedBy{packageManager.getApplicationLabel(it).toString().lowercase()}
-   gamesStatus.text=if(categorized.isNotEmpty())"${games.size} installed games detected." else "${games.size} launchable installed apps found (game category not provided by some Quest apps)."
+   // Quest titles are not consistently tagged CATEGORY_GAME; include all packages with a launcher activity, including preloaded titles.
+   val launchable=all.filter{packageManager.getLaunchIntentForPackage(it.packageName)!=null}
+   val combined=(categorized+launchable).distinctBy{it.packageName}
+   val games=combined.sortedWith(compareByDescending<android.content.pm.ApplicationInfo>{it in categorized}.thenBy{packageManager.getApplicationLabel(it).toString().lowercase()})
+   gamesStatus.text="${games.size} installed games and launchable apps detected (${categorized.size} tagged as games)."
    if(games.isEmpty()){gamesBox.addView(label("No installed games were visible to Android. Install a game, then refresh.",13f,muted));return}
    games.forEach{app->
     val name=packageManager.getApplicationLabel(app).toString()
