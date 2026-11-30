@@ -124,8 +124,7 @@ class MainActivity : Activity() {
     ?:throw IllegalStateException("Android did not provide a writable file for $fileName.")
    output.use{out->
     if(rootEnabled){
-     val escaped=path.replace("\\\\","\\\\\\\\").replace("\\\"","\\\\\\\"")
-     val process=ProcessBuilder("su","-c","cat \\"$escaped\\"").start()
+     val process=ProcessBuilder("su","-c","cat $path").start()
      process.inputStream.use{it.copyTo(out)}
      val err=process.errorStream.bufferedReader().readText()
      if(process.waitFor()!=0)throw IllegalStateException("Root could not read $path: $err")
