@@ -21,6 +21,7 @@ class MainActivity : Activity() {
  private lateinit var status:TextView; private lateinit var filesBox:LinearLayout; private lateinit var gamesBox:LinearLayout; private lateinit var gamesStatus:TextView
  private val files=mutableListOf<Pair<String,Uri>>()
  private var pendingExport:android.content.pm.ApplicationInfo?=null
+ private var rootEnabled=false
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=bg;window.navigationBarColor=bg;home()}
  override fun onResume(){super.onResume();if(::gamesBox.isInitialized)refreshInstalledGames()}
  private fun home(){
@@ -35,6 +36,8 @@ class MainActivity : Activity() {
   gamesStatus=label("Detecting installed games…",13f,accent);body.addView(gamesStatus)
   gamesBox=LinearLayout(this).apply{orientation=1};body.addView(gamesBox)
   body.addView(action("↻  REFRESH GAME LIBRARY","Scan installed apps again"){refreshInstalledGames()})
+  body.addView(section("ROOT ACCESS"))
+  body.addView(action("⚿  ENABLE ROOT ACCESS","Request superuser permission on rooted headsets"){requestRootAccess()})
   body.addView(label("Browse • export installed game APKs • inspect game files",12f,muted))
   body.addView(section("QUICK ACTIONS"))
   body.addView(action("＋  CHOOSE GAME FOLDER","Scan a folder you select"){chooseFolder()})
@@ -93,7 +96,8 @@ class MainActivity : Activity() {
    sources.forEachIndexed{index,path->
     val suffix=if(index==0)"" else "_split_${File(path).nameWithoutExtension}"
     val targetName="$name$suffix.apk"
-    val destination=DocumentsContract.createDocument(contentResolver,folder,"application/vnd.android.package-archive",targetName)
+    val parent=DocumentsContract.buildDocumentUriUsingTree(folder,DocumentsContract.getTreeDocumentId(folder))
+    val destination=DocumentsContract.createDocument(contentResolver,parent,"application/vnd.android.package-archive",targetName)
      ?:throw IllegalStateException("Android could not create $targetName in that folder.")
     FileInputStream(path).use{input->
      val output=contentResolver.openOutputStream(destination,"w")?:throw IllegalStateException("Could not write $targetName.")
@@ -110,6 +114,20 @@ class MainActivity : Activity() {
  override fun onActivityResult(r:Int,c:Int,d:Intent?){super.onActivityResult(r,c,d);if(c!=RESULT_OK)return;val u=d?.data?:return
   try{contentResolver.takePersistableUriPermission(u,d.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))}catch(_:Exception){}
   when(r){101->scan(u);102->install(u);103->inspect(u);104->exportInstalledApk(u)}
+ }
+ private fun requestRootAccess(){
+  Thread{
+   try{
+    val p=ProcessBuilder("su","-c","id").start()
+    val result=p.inputStream.bufferedReader().readText()
+    val error=p.errorStream.bufferedReader().readText()
+    val code=p.waitFor()
+    runOnUiThread{
+     if(code==0 && result.contains("uid=0")){rootEnabled=true;alert("ROOT ACCESS GRANTED","Superuser access is active.")}
+     else{rootEnabled=false;alert("ROOT NOT AVAILABLE","This headset did not grant root access. Root access requires a rooted Quest and a superuser manager.\n\n"+error)}
+    }
+   }catch(e:Exception){runOnUiThread{alert("ROOT NOT AVAILABLE",e.localizedMessage?: "The su command is unavailable.")}}
+  }.start()
  }
  private fun install(u:Uri){
   try{
