@@ -13,11 +13,14 @@ import android.view.View
 import android.widget.*
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.io.File
+import java.io.FileInputStream
 
 class MainActivity : Activity() {
  private val bg=Color.rgb(9,12,28); private val card=Color.rgb(24,31,57); private val accent=Color.rgb(92,220,255); private val muted=Color.rgb(170,185,210)
  private lateinit var status:TextView; private lateinit var filesBox:LinearLayout; private lateinit var gamesBox:LinearLayout; private lateinit var gamesStatus:TextView
  private val files=mutableListOf<Pair<String,Uri>>()
+ private var pendingExport:android.content.pm.ApplicationInfo?=null
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=bg;window.navigationBarColor=bg;home()}
  override fun onResume(){super.onResume();if(::gamesBox.isInitialized)refreshInstalledGames()}
  private fun home(){
@@ -32,7 +35,7 @@ class MainActivity : Activity() {
   gamesStatus=label("Detecting installed games…",13f,accent);body.addView(gamesStatus)
   gamesBox=LinearLayout(this).apply{orientation=1};body.addView(gamesBox)
   body.addView(action("↻  REFRESH GAME LIBRARY","Scan installed apps again"){refreshInstalledGames()})
-  body.addView(label("Browse • inspect • open APK installers • understand offline mods",12f,muted))
+  body.addView(label("Browse • export installed game APKs • inspect game files",12f,muted))
   body.addView(section("QUICK ACTIONS"))
   body.addView(action("＋  CHOOSE GAME FOLDER","Scan a folder you select"){chooseFolder()})
   body.addView(action("▣  OPEN APK FILE","Launch Android's installer for a selected APK"){chooseApk()})
@@ -63,8 +66,8 @@ class MainActivity : Activity() {
     val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;setPadding(9,8,7,8);setBackgroundColor(card);layoutParams=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=6}}
     row.addView(ImageView(this).apply{try{setImageDrawable(packageManager.getApplicationIcon(app))}catch(_:Exception){};scaleType=ImageView.ScaleType.FIT_CENTER},LinearLayout.LayoutParams(46,46))
     row.addView(LinearLayout(this).apply{orientation=1;setPadding(10,0,4,0);addView(TextView(this@MainActivity).apply{text=name;textSize=14f;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE)});addView(TextView(this@MainActivity).apply{text=app.packageName;textSize=9f;setTextColor(muted)})},LinearLayout.LayoutParams(0,-2,1f))
-    row.addView(Button(this).apply{text="OPEN";textSize=10f;setOnClickListener{val launch=packageManager.getLaunchIntentForPackage(app.packageName);if(launch!=null)startActivity(launch)else Toast.makeText(this@MainActivity,"No launch activity found.",Toast.LENGTH_SHORT).show()}})
-    row.setOnClickListener{alert(name,"Installed package: ${app.packageName}\n\nUse OPEN to launch this game. Android only exposes files and save data that the game or system makes accessible.")}
+    row.addView(Button(this).apply{text="EXPORT APK";textSize=9f;setOnClickListener{chooseExportFolder(app)}})
+    row.setOnClickListener{alert(name,"Installed package: ${app.packageName}\n\nChoose EXPORT APK to copy this installed app’s base APK and any split APK files into a folder you select.")}
     gamesBox.addView(row)
    }
   }catch(e:Exception){gamesStatus.text="Could not read installed apps: ${e.localizedMessage}"}
@@ -76,10 +79,37 @@ class MainActivity : Activity() {
  private fun chooseFolder(){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),101)}
  private fun chooseApk(){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),102)}
  private fun chooseFile(){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),103)}
+ private fun chooseExportFolder(app:android.content.pm.ApplicationInfo){
+  pendingExport=app
+  startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),104)
+ }
+ private fun exportInstalledApk(folder:Uri){
+  val app=pendingExport?:return
+  pendingExport=null
+  val name=packageManager.getApplicationLabel(app).toString().replace(Regex("[^A-Za-z0-9._-]"),"_").ifBlank{"QuestGame"}
+  val sources=listOfNotNull(app.sourceDir)+ (app.splitSourceDirs?.toList()?:emptyList())
+  var exported=0
+  try{
+   sources.forEachIndexed{index,path->
+    val suffix=if(index==0)"" else "_split_${File(path).nameWithoutExtension}"
+    val targetName="$name$suffix.apk"
+    val destination=DocumentsContract.createDocument(contentResolver,folder,"application/vnd.android.package-archive",targetName)
+     ?:throw IllegalStateException("Android could not create $targetName in that folder.")
+    FileInputStream(path).use{input->
+     val output=contentResolver.openOutputStream(destination,"w")?:throw IllegalStateException("Could not write $targetName.")
+     output.use{input.copyTo(it)}
+    }
+    exported++
+   }
+   alert("APK EXPORT COMPLETE","Exported $exported APK file(s) for $name.\n\n${app.packageName}\n\nIf the game uses split APKs, keep all exported files together; the base APK alone may not install.")
+  }catch(e:Exception){
+   alert("APK EXPORT FAILED","Exported $exported of ${sources.size} file(s).\n\n${e.localizedMessage?:e.javaClass.simpleName}\n\nAndroid may restrict reading another app's installed APK files on this headset.")
+  }
+ }
  @Deprecated("Deprecated")
  override fun onActivityResult(r:Int,c:Int,d:Intent?){super.onActivityResult(r,c,d);if(c!=RESULT_OK)return;val u=d?.data?:return
   try{contentResolver.takePersistableUriPermission(u,d.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))}catch(_:Exception){}
-  when(r){101->scan(u);102->install(u);103->inspect(u)}
+  when(r){101->scan(u);102->install(u);103->inspect(u);104->exportInstalledApk(u)}
  }
  private fun install(u:Uri){
   try{
