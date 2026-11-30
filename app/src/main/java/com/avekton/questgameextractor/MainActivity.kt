@@ -126,20 +126,6 @@ class MainActivity : Activity() {
   when(r){101->scan(u);102->install(u);103->inspect(u);104->exportInstalledApk(u)}
  }
  private fun requestRootAccess(){
-  Thread{
-   try{
-    val p=ProcessBuilder("su","-c","id").start()
-    val result=p.inputStream.bufferedReader().readText()
-    val error=p.errorStream.bufferedReader().readText()
-    val code=p.waitFor()
-    runOnUiThread{
-     if(code==0 && result.contains("uid=0")){rootEnabled=true;alert("ROOT ACCESS GRANTED","Superuser access is active.")}
-     else{rootEnabled=false;alert("ROOT NOT AVAILABLE","This headset did not grant root access. Root access requires a rooted Quest and a superuser manager.\n\n"+error)}
-    }
-   }catch(e:Exception){runOnUiThread{alert("ROOT NOT AVAILABLE",e.localizedMessage?: "The su command is unavailable.")}}
-  }.start()
- }
- private fun requestRootAccess(){
   Thread{try{val p=ProcessBuilder("su","-c","id").start();val out=p.inputStream.bufferedReader().readText();val err=p.errorStream.bufferedReader().readText();val code=p.waitFor();runOnUiThread{
    if(code==0&&out.contains("uid=0")){rootEnabled=true;alert("ROOT ACCESS GRANTED","Superuser access is enabled. APK export will use root when needed.")}else{rootEnabled=false;alert("ROOT NOT AVAILABLE","This Quest did not grant root. Root requires a rooted headset and a superuser manager.\n\n"+err)}
   }}catch(e:Exception){runOnUiThread{alert("ROOT NOT AVAILABLE",e.localizedMessage?:"su is unavailable.")}}}.start()
