@@ -105,9 +105,7 @@ class MainActivity : Activity() {
   if(exportIndex>=exportSources.size){
    val app=pendingExport
    pendingExport=null
-   alert("APK EXPORT COMPLETE","Saved $exportCount APK file(s) for ${app?.let{packageManager.getApplicationLabel(it).toString()}?: "the selected app"}.
-
-Keep all split APK files together. The base APK alone may not install.")
+   alert("APK EXPORT COMPLETE","Saved $exportCount APK file(s) for ${app?.let{packageManager.getApplicationLabel(it).toString()}?: "the selected app"}.\\n\\nKeep all split APK files together. The base APK alone may not install.")
    return
   }
   val fileName=exportSources[exportIndex].second
@@ -116,9 +114,7 @@ Keep all split APK files together. The base APK alone may not install.")
    .setType("application/vnd.android.package-archive")
    .putExtra(Intent.EXTRA_TITLE,fileName)
    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-  try{startActivityForResult(intent,104)}catch(e:Exception){alert("SAVE DIALOG UNAVAILABLE","Quest could not open Android's Save dialog.
-
-${e.localizedMessage?:e.javaClass.simpleName}")}
+  try{startActivityForResult(intent,104)}catch(e:Exception){alert("SAVE DIALOG UNAVAILABLE","Quest could not open Android's Save dialog.\\n\\n${e.localizedMessage?:e.javaClass.simpleName}")}
  }
  private fun exportInstalledApk(destination:Uri){
   if(exportIndex !in exportSources.indices)return
@@ -128,27 +124,18 @@ ${e.localizedMessage?:e.javaClass.simpleName}")}
     ?:throw IllegalStateException("Android did not provide a writable file for $fileName.")
    output.use{out->
     if(rootEnabled){
-     val escaped=path.replace("\\","\\\\").replace("\"","\\\"")
-     val process=ProcessBuilder("su","-c","cat \"$escaped\"").start()
+     val escaped=path.replace("\\\\","\\\\\\\\").replace("\\\"","\\\\\\\"")
+     val process=ProcessBuilder("su","-c","cat \\"$escaped\\"").start()
      process.inputStream.use{it.copyTo(out)}
      val err=process.errorStream.bufferedReader().readText()
      if(process.waitFor()!=0)throw IllegalStateException("Root could not read $path: $err")
-    }else{
-     FileInputStream(path).use{it.copyTo(out)}
-    }
+    }else FileInputStream(path).use{it.copyTo(out)}
    }
    exportCount++;exportIndex++
-   if(exportIndex<exportSources.size){
-    Toast.makeText(this,"Saved $fileName. Choose a location for the next split APK.",Toast.LENGTH_LONG).show()
-    requestNextExportFile()
-   }else requestNextExportFile()
+   if(exportIndex<exportSources.size)Toast.makeText(this,"Saved $fileName. Choose a location for the next split APK.",Toast.LENGTH_LONG).show()
+   requestNextExportFile()
   }catch(e:Exception){
-   alert("APK EXPORT FAILED","Saved $exportCount of ${exportSources.size} file(s).
-
-Could not save $fileName.
-${e.localizedMessage?:e.javaClass.simpleName}
-
-If Android reports permission denied, this headset does not allow reading this app's installed APK without root access.")
+   alert("APK EXPORT FAILED","Saved $exportCount of ${exportSources.size} file(s).\\n\\nCould not save $fileName.\\n${e.localizedMessage?:e.javaClass.simpleName}\\n\\nIf Android reports permission denied, this headset does not allow reading this app's installed APK without root access.")
   }
  }
  @Deprecated("Deprecated")
